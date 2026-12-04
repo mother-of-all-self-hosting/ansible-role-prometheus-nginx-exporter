@@ -1,0 +1,182 @@
+# SPDX-FileCopyrightText: 2023, 2024 Nikita Chernyi
+# SPDX-FileCopyrightText: 2023-2025 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2024 Sergio Durigan Junior
+# SPDX-FileCopyrightText: 2025 MASH project contributors
+# SPDX-FileCopyrightText: 2025, 2026 spatterlight
+# SPDX-FileCopyrightText: 2025, 2026 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+# Project source code URL: https://github.com/nginx/nginx-prometheus-exporter
+
+prometheus_nginx_exporter_enabled: true
+
+prometheus_nginx_exporter_identifier: prometheus-nginx-exporter
+prometheus_nginx_exporter_base_path: "/{{ prometheus_nginx_exporter_identifier }}"
+
+# renovate: datasource=docker depName=nginx/nginx-prometheus-exporter versioning=semver
+prometheus_nginx_exporter_version: 1.5.4
+
+prometheus_nginx_exporter_uid: ""
+prometheus_nginx_exporter_gid: ""
+
+# The hostname at which Prometheus Nginx exporter is served. You don't need to configure it if you're not exposing this.
+prometheus_nginx_exporter_hostname: ""
+
+# The path at which Prometheus Nginx exporter is served. You don't need to configure it if you're not exposing this.
+# This value must either be `/` or not end with a slash.
+prometheus_nginx_exporter_path_prefix: /metrics/nginx-exporter
+
+prometheus_nginx_exporter_container_image: "{{ prometheus_nginx_exporter_container_image_registry_prefix }}nginx/nginx-prometheus-exporter:{{ prometheus_nginx_exporter_container_image_tag }}"
+prometheus_nginx_exporter_container_image_tag: "{{ prometheus_nginx_exporter_version }}"
+prometheus_nginx_exporter_container_image_registry_prefix: "{{ prometheus_nginx_exporter_container_image_registry_prefix_upstream }}"
+prometheus_nginx_exporter_container_image_registry_prefix_upstream: "{{ prometheus_nginx_exporter_container_image_registry_prefix_upstream_default }}"
+prometheus_nginx_exporter_container_image_registry_prefix_upstream_default: docker.io/
+
+# The base container network. It will be auto-created by this role if it doesn't exist already.
+prometheus_nginx_exporter_container_network: "{{ prometheus_nginx_exporter_identifier }}"
+
+# Control if the container network is deleted on uninstalling.
+prometheus_nginx_exporter_container_network_deletion_enabled: true
+
+# Specify how the container publishes its HTTP port (as defined by `prometheus_nginx_exporter_container_http_port`).
+#
+# Takes an "<ip>:<port>" or "<port>" value (e.g. "127.0.0.1:9113"), or empty string to not expose.
+prometheus_nginx_exporter_container_http_host_bind_port: ""
+
+# The port number in the container
+prometheus_nginx_exporter_container_http_port: 9113
+
+# A list of additional container networks that the container would be connected to.
+# The role does not create these networks, so make sure they already exist.
+# Use this to expose this container to another reverse proxy, which runs in a different container network.
+prometheus_nginx_exporter_container_additional_networks: "{{ prometheus_nginx_exporter_container_additional_networks_auto + prometheus_nginx_exporter_container_additional_networks_custom }}"
+prometheus_nginx_exporter_container_additional_networks_auto: []
+prometheus_nginx_exporter_container_additional_networks_custom: []
+
+# A list of additional "volumes" to mount in the container.
+# This list gets populated dynamically at runtime. You can provide a different default value,
+# if you wish to mount your own files into the container.
+# Contains definition objects like this: `{"type": "bind", "src": "/outside", "dst": "/inside", "options": "readonly"}.
+# See the `--mount` documentation for the `docker run` command.
+prometheus_nginx_exporter_container_additional_volumes: "{{ prometheus_nginx_exporter_container_additional_volumes_auto + prometheus_nginx_exporter_container_additional_volumes_custom }}"
+prometheus_nginx_exporter_container_additional_volumes_auto: []
+prometheus_nginx_exporter_container_additional_volumes_custom: []
+
+# prometheus_nginx_exporter_container_labels_traefik_metrics_enabled controls whether labels to assist a Traefik reverse-proxy will be attached to the container.
+# See `../templates/labels.j2` for details.
+#
+# To inject your own other container labels, see `prometheus_nginx_exporter_container_labels_additional_labels_custom`.
+prometheus_nginx_exporter_container_labels_traefik_metrics_enabled: false
+prometheus_nginx_exporter_container_labels_traefik_metrics_docker_network: "{{ prometheus_nginx_exporter_container_network }}"
+prometheus_nginx_exporter_container_labels_traefik_metrics_hostname: "{{ prometheus_nginx_exporter_hostname }}"
+# The path prefix must either be `/` or not end with a slash (e.g. `/metrics`).
+prometheus_nginx_exporter_container_labels_traefik_metrics_path_prefix: "{{ prometheus_nginx_exporter_path_prefix }}"
+prometheus_nginx_exporter_container_labels_traefik_metrics_rule: "Host(`{{ prometheus_nginx_exporter_container_labels_traefik_metrics_hostname }}`){% if prometheus_nginx_exporter_container_labels_traefik_metrics_path_prefix != '/' %} && PathPrefix(`{{ prometheus_nginx_exporter_container_labels_traefik_metrics_path_prefix }}`){% endif %}"
+prometheus_nginx_exporter_container_labels_traefik_metrics_priority: 0
+prometheus_nginx_exporter_container_labels_traefik_metrics_entrypoints: web-secure
+prometheus_nginx_exporter_container_labels_traefik_metrics_tls: "{{ prometheus_nginx_exporter_container_labels_traefik_metrics_entrypoints != 'web' }}"
+prometheus_nginx_exporter_container_labels_traefik_metrics_tls_certResolver: default  # noqa var-naming
+prometheus_nginx_exporter_container_labels_traefik_metrics_middleware_basic_auth_enabled: false
+# See: https://doc.traefik.io/traefik/reference/routing-configuration/http/middlewares/basicauth/
+prometheus_nginx_exporter_container_labels_traefik_metrics_middleware_basic_auth_users: ""
+
+# prometheus_nginx_exporter_container_labels_additional_labels contains a multiline string with additional labels to add to the container label file.
+# See `../templates/labels.j2` for details.
+# To add your own custom labels, use `prometheus_nginx_exporter_container_labels_additional_labels_custom`
+#
+# Example:
+# prometheus_nginx_exporter_container_labels_additional_labels_custom:
+#   - my.label=1
+#   - another.label="here"
+prometheus_nginx_exporter_container_labels_additional_labels: "{{ prometheus_nginx_exporter_container_labels_additional_labels_auto + prometheus_nginx_exporter_container_labels_additional_labels_custom }}"
+prometheus_nginx_exporter_container_labels_additional_labels_auto: []
+prometheus_nginx_exporter_container_labels_additional_labels_custom: []
+
+# Specify the size of the container's tmpfs volume
+prometheus_nginx_exporter_container_tmpfs_tmp_size: 128m
+
+# A list of extra arguments to pass to the container (`docker create` command)
+prometheus_nginx_exporter_container_extra_arguments: "{{ prometheus_nginx_exporter_container_extra_arguments_auto + prometheus_nginx_exporter_container_extra_arguments_custom }}"
+prometheus_nginx_exporter_container_extra_arguments_auto: []
+prometheus_nginx_exporter_container_extra_arguments_custom: []
+
+# A list of extra arguments to pass to the process inside the container
+# Example: ['--SOME_ARGUMENT']
+prometheus_nginx_exporter_process_extra_arguments: "{{ prometheus_nginx_exporter_process_extra_arguments_auto + prometheus_nginx_exporter_process_extra_arguments_custom }}"
+prometheus_nginx_exporter_process_extra_arguments_auto: []
+prometheus_nginx_exporter_process_extra_arguments_custom: []
+
+# List of systemd services that the Prometheus Nginx exporter systemd service depends on
+prometheus_nginx_exporter_systemd_required_services_list: "{{ prometheus_nginx_exporter_systemd_required_services_list_default + prometheus_nginx_exporter_systemd_required_services_list_auto + prometheus_nginx_exporter_systemd_required_services_list_custom }}"
+prometheus_nginx_exporter_systemd_required_services_list_default: "{{ [devture_systemd_docker_base_docker_service_name] if devture_systemd_docker_base_docker_service_name else [] }}"
+prometheus_nginx_exporter_systemd_required_services_list_auto: []
+prometheus_nginx_exporter_systemd_required_services_list_custom: []
+
+# List of systemd services that the Prometheus Nginx exporter systemd service wants
+prometheus_nginx_exporter_systemd_wanted_services_list: "{{ prometheus_nginx_exporter_systemd_wanted_services_list_default + prometheus_nginx_exporter_systemd_wanted_services_list_auto + prometheus_nginx_exporter_systemd_wanted_services_list_custom }}"
+prometheus_nginx_exporter_systemd_wanted_services_list_default: []
+prometheus_nginx_exporter_systemd_wanted_services_list_auto: []
+prometheus_nginx_exporter_systemd_wanted_services_list_custom: []
+
+# Controls how long to wait for the container to stop gracefully before killing it.
+prometheus_nginx_exporter_container_stop_grace_time_seconds: "{{ devture_systemd_docker_base_container_stop_grace_time_seconds }}"
+
+# Controls how long the pre-start cleanup should wait for stale container-name release
+# before failing startup explicitly.
+prometheus_nginx_exporter_container_cleanup_timeout_seconds: "{{ devture_systemd_docker_base_container_cleanup_timeout_seconds }}"
+
+# Controls the delay between pre-start cleanup retries.
+prometheus_nginx_exporter_container_cleanup_retry_delay_seconds: "{{ devture_systemd_docker_base_container_cleanup_retry_delay_seconds }}"
+
+# Shell command used in the systemd pre-start phase to deterministically remove a stale
+# container and wait until Docker releases its name.
+prometheus_nginx_exporter_container_cleanup_command: |
+  i=0;
+  while [ "$i" -lt {{ prometheus_nginx_exporter_container_cleanup_timeout_seconds }} ]; do
+  {{ devture_systemd_docker_base_host_command_docker }} stop -t {{ prometheus_nginx_exporter_container_stop_grace_time_seconds }} {{ prometheus_nginx_exporter_identifier }} >/dev/null 2>&1 || true;
+  {{ devture_systemd_docker_base_host_command_docker }} rm -f {{ prometheus_nginx_exporter_identifier }} >/dev/null 2>&1 || true;
+  if {{ devture_systemd_docker_base_host_command_docker }} container inspect {{ prometheus_nginx_exporter_identifier }} >/dev/null 2>&1; then
+  i=$((i + 1));
+  sleep {{ prometheus_nginx_exporter_container_cleanup_retry_delay_seconds }};
+  continue;
+  fi;
+  if {{ devture_systemd_docker_base_host_command_docker }} info >/dev/null 2>&1; then
+  exit 0;
+  fi;
+  echo "Failed to query Docker daemon while cleaning up {{ prometheus_nginx_exporter_identifier }}" >&2;
+  exit 1;
+  done;
+  echo "Failed to remove stale container {{ prometheus_nginx_exporter_identifier }} after {{ prometheus_nginx_exporter_container_cleanup_timeout_seconds }} attempts" >&2;
+  exit 1
+
+# The URI of Nginx's `stub_status` page, which the exporter scrapes (`--nginx.scrape-uri`), e.g. `http://nginx:8081/stub_status`.
+# The exporter's container needs to be able to reach it, e.g. by joining Nginx's container network
+# through `prometheus_nginx_exporter_container_additional_networks_custom`.
+prometheus_nginx_exporter_nginx_scrape_uri: ""
+
+# Controls the address that the exporter listens on in the container (`--web.listen-address`)
+prometheus_nginx_exporter_web_listen_address: ":{{ prometheus_nginx_exporter_container_http_port }}"
+
+# prometheus_nginx_exporter_dashboard_urls contains a list of URLs with Grafana dashboard definitions.
+# This role doesn't make use of this variable, but you can hook this into other roles.
+prometheus_nginx_exporter_dashboard_urls:
+  - "https://raw.githubusercontent.com/nginx/nginx-prometheus-exporter/v{{ prometheus_nginx_exporter_version }}/grafana/dashboard.json"
+
+# Specify the timezone
+prometheus_nginx_exporter_environment_variables_tz: UTC
+
+# Additional environment variables.
+prometheus_nginx_exporter_environment_variables_additional_variables: ""
+
+# prometheus_nginx_exporter_restart_necessary controls whether the Prometheus Nginx exporter systemd
+# service will be restarted (when true) or merely started (when false) by the
+# systemd service manager role (when conditional restart is enabled).
+#
+# This value is automatically computed during installation based on whether
+# any configuration files, the systemd service file, or the container image changed,
+# or whether the running container was created from an older configuration or image.
+# The default of `false` means "no restart needed" — appropriate when the role's
+# installation tasks haven't run (e.g., due to --tags skipping them).
+prometheus_nginx_exporter_restart_necessary: false
