@@ -1,0 +1,69 @@
+{#
+SPDX-FileCopyrightText: 2023 Slavi Pantaleev
+SPDX-FileCopyrightText: 2024 Nikita Chernyi
+SPDX-FileCopyrightText: 2025, 2026 spatterlight
+SPDX-FileCopyrightText: 2025, 2026 Suguru Hirahara
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+#}
+
+[Unit]
+Description=Prometheus Nginx exporter ({{ prometheus_nginx_exporter_identifier }})
+{% for service in prometheus_nginx_exporter_systemd_required_services_list %}
+Requires={{ service }}
+After={{ service }}
+{% endfor %}
+{% for service in prometheus_nginx_exporter_systemd_wanted_services_list %}
+Wants={{ service }}
+{% endfor %}
+DefaultDependencies=no
+
+[Service]
+Type=simple
+Environment="HOME={{ devture_systemd_docker_base_systemd_unit_home_path }}"
+ExecStartPre={{ devture_systemd_docker_base_host_command_sh }} -c '{{ prometheus_nginx_exporter_container_cleanup_command | trim | replace("\n", " ") }}'
+
+ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} create \
+      --rm \
+      --name={{ prometheus_nginx_exporter_identifier }} \
+      --log-driver=none \
+      --user={{ prometheus_nginx_exporter_uid }}:{{ prometheus_nginx_exporter_gid }} \
+      --cap-drop=ALL \
+      --read-only \
+      --network={{ prometheus_nginx_exporter_container_network }} \
+      {% if prometheus_nginx_exporter_container_http_host_bind_port %}
+      -p {{ prometheus_nginx_exporter_container_http_host_bind_port }}:{{ prometheus_nginx_exporter_container_http_port }} \
+      {% endif %}
+      --env-file={{ prometheus_nginx_exporter_base_path }}/env \
+      --label-file={{ prometheus_nginx_exporter_base_path }}/labels \
+      {% for volume in prometheus_nginx_exporter_container_additional_volumes %}
+      --mount type={{ volume.type | default('bind' if '/' in volume.src else 'volume') }},src={{ volume.src }},dst={{ volume.dst }}{{ (',' + volume.options) if volume.options | default('') else '' }} \
+      {% endfor %}
+      --tmpfs=/tmp:rw,noexec,nosuid,size={{ prometheus_nginx_exporter_container_tmpfs_tmp_size }} \
+      {% for arg in prometheus_nginx_exporter_container_extra_arguments %}
+      {{ arg }} \
+      {% endfor %}
+      {{ prometheus_nginx_exporter_container_image }} \
+      --web.listen-address={{ prometheus_nginx_exporter_web_listen_address }} \
+      --nginx.scrape-uri={{ prometheus_nginx_exporter_nginx_scrape_uri }} \
+      {% for arg in prometheus_nginx_exporter_process_extra_arguments %}
+      {{ arg }} \
+      {% endfor %}
+
+{% if prometheus_nginx_exporter_container_network != 'host' %}
+{% for network in prometheus_nginx_exporter_container_additional_networks %}
+ExecStartPre={{ devture_systemd_docker_base_host_command_docker }} network connect {{ network }} {{ prometheus_nginx_exporter_identifier }}
+{% endfor %}
+{% endif %}
+
+ExecStart={{ devture_systemd_docker_base_host_command_docker }} start --attach {{ prometheus_nginx_exporter_identifier }}
+
+ExecStop=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} stop -t {{ prometheus_nginx_exporter_container_stop_grace_time_seconds }} {{ prometheus_nginx_exporter_identifier }} 2>/dev/null || true'
+ExecStop=-{{ devture_systemd_docker_base_host_command_sh }} -c '{{ devture_systemd_docker_base_host_command_docker }} rm {{ prometheus_nginx_exporter_identifier }} 2>/dev/null || true'
+
+Restart=always
+RestartSec=30
+SyslogIdentifier={{ prometheus_nginx_exporter_identifier }}
+
+[Install]
+WantedBy=multi-user.target
