@@ -1,0 +1,150 @@
+# SPDX-FileCopyrightText: 2026 Slavi Pantaleev
+# SPDX-FileCopyrightText: 2026 spatterlight
+# SPDX-FileCopyrightText: 2026 Suguru Hirahara
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+---
+dependency:
+  name: galaxy
+  options:
+    requirements-file: requirements.yml
+    force: true
+driver:
+  name: docker
+platforms:
+  - name: prometheus-nginx-exporter-${MOLECULE_DISTRO:-ubuntu2604}-default
+    image: "geerlingguy/docker-${MOLECULE_DISTRO:-ubuntu2604}-ansible:latest"
+    command: ${MOLECULE_DOCKER_COMMAND:-""}
+    volumes:
+      - /sys/fs/cgroup:/sys/fs/cgroup:rw
+      # Docker inside the instance stores images via containerd. Its storage
+      # cannot use overlay on top of the instance's own overlay filesystem, so a
+      # volume puts it on a real filesystem.
+      - /var/lib/containerd
+    # Remove volumes along with the instance, so that local runs do not leave
+    # gigabytes behind.
+    keep_volumes: false
+    cgroupns_mode: host
+    privileged: true
+    pre_build_image: true
+provisioner:
+  name: ansible
+  playbooks:
+    prepare: ../default/prepare.yml
+    converge: ../default/converge.yml
+  config_options:
+    defaults:
+      callback_result_format: yaml
+  inventory:
+    group_vars:
+      all:
+        # Helper variables
+        prometheus_nginx_exporter_debug_service_enabled: false
+        prometheus_nginx_exporter_restarts_check_enabled: true
+
+        # The host directory mounted into the container through
+        # `prometheus_nginx_exporter_container_additional_volumes_custom`, and the file placed in it by
+        # prepare.yml. Reading that file from inside the container is what
+        # proves the additional volumes reach the systemd unit rather than
+        # being merely declared in defaults/main.yml.
+        prometheus_nginx_exporter_molecule_extra_volume_src: /prometheus-nginx-exporter-molecule-extra
+        prometheus_nginx_exporter_molecule_extra_volume_dst: /molecule-extra
+        prometheus_nginx_exporter_molecule_extra_volume_marker: only-a-real-bind-mount-can-read-this
+
+        # The name of the marker file prepare.yml places in that directory.
+        prometheus_nginx_exporter_molecule_marker_filename: prometheus-nginx-exporter-molecule-marker.txt
+
+        # Passed through `prometheus_nginx_exporter_environment_variables_additional_variables`.
+        prometheus_nginx_exporter_molecule_additional_variable: MOLECULE_MARKER=only-the-additional-variables-can-set-this
+
+        # Passed through `prometheus_nginx_exporter_process_extra_arguments_custom`
+        # as `--prometheus.const-label`, which the exporter adds to every series
+        # it derives from Nginx. Finding it on `nginx_up` can only have come from
+        # the role's process arguments.
+        prometheus_nginx_exporter_molecule_const_label_name: molecule_marker
+        prometheus_nginx_exporter_molecule_const_label_value: only-the-process-arguments-can-set-this
+
+        # The port Nginx serves its `stub_status` page on, in a server of its
+        # own (see `nginx_configuration_extension` below).
+        prometheus_nginx_exporter_molecule_stub_status_port: 8081
+
+        # Variables for Prometheus Nginx exporter
+        #
+        # Deliberately not the image's own 1001:1001, so that the container
+        # running as this user can only be the role's doing.
+        prometheus_nginx_exporter_uid: 1873
+        prometheus_nginx_exporter_gid: 1873
+
+        prometheus_nginx_exporter_hostname: prometheus-nginx-exporter.molecule.local
+
+        # Not the role's default of /metrics/nginx-exporter, so that the prefix
+        # in the Traefik rule (templates/labels.j2) can only have come from here.
+        prometheus_nginx_exporter_path_prefix: /prometheus-nginx-exporter-ui
+
+        # Bound to the loopback interface of the test container only. Nothing
+        # is published to the machine running Molecule, so two scenarios can
+        # run side by side without fighting over a port.
+        prometheus_nginx_exporter_container_http_host_bind_port: "127.0.0.1:19113"
+
+        # Not the exporter's own 9113. The exporter only listens on it because
+        # the role passes `--web.listen-address` derived from it, so every
+        # request verify.yml makes depends on that flag reaching the process.
+        prometheus_nginx_exporter_container_http_port: 9114
+
+        # Nginx's container is called `nginx`, and the exporter reaches it over
+        # Nginx's own container network, which the role connects it to.
+        prometheus_nginx_exporter_nginx_scrape_uri: "http://nginx:{{ prometheus_nginx_exporter_molecule_stub_status_port }}/stub_status"
+        prometheus_nginx_exporter_container_additional_networks_custom:
+          - nginx
+
+        prometheus_nginx_exporter_process_extra_arguments_custom:
+          - "--prometheus.const-label={{ prometheus_nginx_exporter_molecule_const_label_name }}={{ prometheus_nginx_exporter_molecule_const_label_value }}"
+
+        prometheus_nginx_exporter_container_additional_volumes_custom:
+          - type: bind
+            src: "{{ prometheus_nginx_exporter_molecule_extra_volume_src }}"
+            dst: "{{ prometheus_nginx_exporter_molecule_extra_volume_dst }}"
+            options: readonly
+
+        prometheus_nginx_exporter_container_labels_traefik_metrics_enabled: true
+
+        # Off by default, so it has to be switched on here for the basic-auth
+        # middleware in templates/labels.j2 to be exercised at all. Molecule
+        # interpolates dollar signs in this file, so the ones in the hash are
+        # written doubled.
+        prometheus_nginx_exporter_container_labels_traefik_metrics_middleware_basic_auth_enabled: true
+        prometheus_nginx_exporter_container_labels_traefik_metrics_middleware_basic_auth_users: "molecule:$$apr1$$molecule$$71DtE3xj/6PCMkh0SmxZ61"
+
+        # Neither the role's default of UTC nor the test host's zone, so
+        # that the timezone the container ends up in can only have come from
+        # templates/env.j2.
+        prometheus_nginx_exporter_environment_variables_tz: Asia/Tokyo
+
+        # A variable Prometheus Nginx exporter does not read, so that finding it in the
+        # container's environment can only have come from the role's
+        # additional environment variables.
+        prometheus_nginx_exporter_environment_variables_additional_variables: |
+          {{ prometheus_nginx_exporter_molecule_additional_variable }}
+
+        # Variables for Nginx, which the exporter scrapes
+        nginx_uid: 1000
+        nginx_gid: 1000
+        nginx_hostname: localhost
+        nginx_container_labels_traefik_enabled: false
+
+        # `stub_status` in a server of its own, on a port that is not the one
+        # Traefik routes to Nginx.
+        nginx_configuration_extension: |
+          server {
+            listen {{ prometheus_nginx_exporter_molecule_stub_status_port }};
+
+            location = /stub_status {
+              stub_status;
+            }
+          }
+  env:
+    # Workaround for https://github.com/ansible/molecule/issues/4391
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/..:/.ansible/roles:/usr/share/ansible/roles:/etc/ansible/roles:~/.ansible/roles
+verifier:
+  name: ansible
