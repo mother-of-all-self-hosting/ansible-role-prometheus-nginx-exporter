@@ -16,7 +16,7 @@ prometheus_nginx_exporter_identifier: prometheus-nginx-exporter
 prometheus_nginx_exporter_base_path: "/{{ prometheus_nginx_exporter_identifier }}"
 
 # renovate: datasource=docker depName=nginx/nginx-prometheus-exporter versioning=semver
-prometheus_nginx_exporter_version: 1.5.4
+prometheus_nginx_exporter_version: 1.5.5
 
 prometheus_nginx_exporter_uid: ""
 prometheus_nginx_exporter_gid: ""
